@@ -1,24 +1,23 @@
-// File with team details and who did which part of the code
-SECTION:       S05
+SECTION: S29,S30
 
-ZIP_FILE:      CS213_A2_Part2_S05_ID1_ID2_ID3_ID4.zip
+ZIP_FILE:CS213_A3_Part1_S29,30_20250412_20250411_20250711_20251134.zip
 
-ID1:           20250001
-NAME1:         Full Name
-FILES1:        Memory.h, Memory.cpp
+ID1:           20250411
+NAME1:         Ammar Essam Mohammed Shaker
+FILES1:        SUS_Game.h, SUS_Game.cpp, FourInRow_Game.h, FourInRow_Game.cpp
 
-ID2:           20250002
-NAME2:         Full Name
-FILES2:        CPU.h, CPU.cpp
+ID2:           20250412
+NAME2:         Ammar Ali Mahmoud Bekhit
+FILES2:        FiveByFive_Game.h, FiveByFive_Game.cpp, Word_Game.h, Word_Game.cpp
 
-ID3:           20250003
-NAME3:         Full Name
-FILES3:        Machine.h, Machine.cpp
+ID3:           20250711
+NAME3:         Nour Mohamed Ali Mohamed
+FILES3:        Misere_Game.h, Misere_Game.cpp, Diamond_Game.h, Diamond_Game.cpp
 
-ID4:           20250004
-NAME4:         Full Name
-FILES4:        A2-S05-IDs.cpp
+ID4:           20251134
+NAME4:         Khaled Abdelhady Ramadan Mohamed
+FILES4:        FourByFour_Game.h, FourByFour_Game.cpp, Pyramid_Game.h, Pyramid_Game.cpp
 
-GITHUB:        https://github.com/...
+GITHUB: https://github.com/AmmarAli4n56/boardgame-cpp
 VIDEO_DESIGN:  https://youtube.com/...
 VIDEO_GUI:     https://youtube.com/...   (leave blank if no GUI)
