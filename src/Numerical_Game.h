@@ -35,15 +35,6 @@ public:
     std::vector<bgf::Move<int>> get_valid_moves(int symbol) const override;
 };
 
-// Simple "smart" player: plays a winning move if one exists, otherwise the first
-// move that does not let the opponent win on the next turn.
-class NumericalSmartPlayer : public bgf::Player<int> {
-public:
-    NumericalSmartPlayer(std::string name, int symbol);
-
-    std::optional<bgf::Move<int>> choose_move() override;
-};
-
 class NumericalConsoleUI : public bgf::ConsoleUI<int> {
 private:
     std::shared_ptr<bgf::Player<int>> create_player(const std::string& label, int symbol);

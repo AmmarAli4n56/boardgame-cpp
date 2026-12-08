@@ -5,7 +5,7 @@
 const int BLANK = 0;         // empty cell
 const int TARGET_SUM = 15;   // a line must add up to this to win
 
-//NumericalBoard 
+//NumericalBoard
 
 NumericalBoard::NumericalBoard()
     : bgf::Board<int>(3, 3, BLANK) {
@@ -96,50 +96,7 @@ std::vector<bgf::Move<int>> NumericalBoard::get_valid_moves(int symbol) const {
     return moves;
 }
 
-//NumericalSmartPlayer 
-
-NumericalSmartPlayer::NumericalSmartPlayer(std::string name, int symbol)
-    : bgf::Player<int>(name, symbol, bgf::PlayerType::AI) {
-}
-
-std::optional<bgf::Move<int>> NumericalSmartPlayer::choose_move() {
-    const bgf::Board<int>* board = this->get_board_ptr();
-    if (!board) return std::nullopt;
-
-    // Work on a private copy so the real board is never touched
-    std::unique_ptr<bgf::Board<int>> sim = board->clone();
-    if (!sim) return std::nullopt;
-
-    std::vector<bgf::Move<int>> candidates = sim->get_valid_moves(this->symbol);
-    if (candidates.empty()) return std::nullopt;
-
-    bgf::Player<int> opponent("Opponent", this->symbol % 2 == 1 ? 2 : 1, bgf::PlayerType::HUMAN);
-
-    for (const bgf::Move<int>& move : candidates) {
-        sim->update_board(move);
-
-        if (sim->is_win(*this)) {          // 1) immediate win
-            sim->undo_move(move);
-            return move;
-        }
-
-        // 2) can the opponent win right after this move?
-        bool opponent_can_win = false;
-        std::vector<bgf::Move<int>> replies = sim->get_valid_moves(opponent.get_symbol());
-        for (const bgf::Move<int>& reply : replies) {
-            sim->update_board(reply);
-            if (sim->is_win(opponent)) opponent_can_win = true;
-            sim->undo_move(reply);
-        }
-
-        sim->undo_move(move);
-        if (!opponent_can_win) return move; // first safe move
-    }
-
-    return candidates[0];                   // every move loses: just play the first one
-}
-
-//NumericalConsoleUI
+//  NumericalConsoleUI
 
 NumericalConsoleUI::NumericalConsoleUI()
     : bgf::ConsoleUI<int>(3) {
@@ -171,10 +128,14 @@ std::shared_ptr<bgf::Player<int>> NumericalConsoleUI::create_player(const std::s
     std::string name = prompt_player_name(label);
     bgf::PlayerType type = prompt_player_type(label);
 
+    // The menu of the framework always offers "3. Smart AI", but this game has no smart player
+    while (type == bgf::PlayerType::AI) {
+        std::cout << "Smart AI is not available in this game. Please choose Human or Random.\n";
+        type = prompt_player_type(label);
+    }
+
     if (type == bgf::PlayerType::RANDOM)
         return std::shared_ptr<bgf::Player<int>>(new bgf::RandomPlayer<int>(name, symbol));
-    if (type == bgf::PlayerType::AI)
-        return std::shared_ptr<bgf::Player<int>>(new NumericalSmartPlayer(name, symbol));
     return std::shared_ptr<bgf::Player<int>>(new bgf::Player<int>(name, symbol, bgf::PlayerType::HUMAN));
 }
 
@@ -202,7 +163,7 @@ std::optional<bgf::Move<int>> NumericalConsoleUI::get_human_move(const bgf::Play
     return bgf::Move<int>(x, y, number);
 }
 
-// Entry point
+// Entry point 
 
 void play_numerical() {
     std::shared_ptr<NumericalConsoleUI> ui(new NumericalConsoleUI());
