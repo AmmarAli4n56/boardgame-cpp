@@ -8,7 +8,7 @@
 
 class FiveByFiveBoard : public bgf::Board<char> {  // the rules of the game; inherits the grid from Board<char>, bgf:: A namespace that keeps names from clashing.
 private:
-    static constexpr char BLANK = ' '; //static(on vaariables:BLANK, SIZE, MAX_MOVES) means: there is one copy shared by the whole class, not one per board object
+    static constexpr char BLANK = ' '; //static(on variables:BLANK, SIZE, MAX_MOVES) means: there is one copy shared by the whole class, not one per board object.
     static constexpr int SIZE = 5;
     static constexpr int MAX_MOVES = 24;  //constexpr means the value is a constant known at compile time
     int count_sequences(char symbol) const;  // counts every three-in-a-row that belongs to this symbol
@@ -18,16 +18,16 @@ private:
 
 public:
     FiveByFiveBoard();
-    bool update_board(const bgf::Move<char>& move) override;
+    bool update_board(const bgf::Move<char>& move) override; //override: replaces the same-named function of the base class. The compiler complains if the name or parameters don't match.
     bool undo_move(const bgf::Move<char>& move) override;
     bool is_win(const bgf::Player<char>& player) const override;
     bool is_lose(const bgf::Player<char>& player) const override;
     bool is_draw(const bgf::Player<char>& player) const override;
-    std::unique_ptr<bgf::Board<char>> clone() const override;
-    std::vector<bgf::Move<char>> get_valid_moves(char symbol) const override;
-    int get_score(char symbol) const { return count_sequences(symbol); }
+    std::unique_ptr<bgf::Board<char>> clone() const override; // unique_ptr is a pointer with one owner that deletes the object automatically and it can't be copied, so you never call delete. clone() it creates a brand-new board and hands full ownership to the caller. There is no manual delete, so no memory leaks
+    std::vector<bgf::Move<char>> get_valid_moves(char symbol) const override; //get_valid_moves(symbol) returns the list of every move that is allowed now, which is every empty cell.
+    int get_score(char symbol) const { return count_sequences(symbol); } //count_sequences(symbol) counts how many groups of 3 in a row (horizontal, vertical or diagonal) belong to that symbol. Four in a row counts as 2.
     int evaluate_for(char symbol) const;
-    bool is_finished() const { return n_moves >= MAX_MOVES; }
+    bool is_finished() const { return n_moves >= MAX_MOVES; } //return n_moves >= MAX_MOVES; gives true when 24 or more moves have been played, meaning the game is over.
 };
 
 class FiveByFiveMinimaxPlayer : public bgf::Player<char> {
@@ -48,7 +48,7 @@ public:
 
 class FiveByFiveConsoleUI : public bgf::ConsoleUI<char> {
 private:
-    std::shared_ptr<const FiveByFiveBoard> board_ref;
+    std::shared_ptr<const FiveByFiveBoard> board_ref; //shared_ptr is a pointer that several places can share. The object is deleted when the last one stops using it.
 
 public:
     FiveByFiveConsoleUI();
