@@ -76,3 +76,5 @@ Release/
 *.pdb
 *.ilk
 *.user
+
+if (-not (Select-String -Path .gitignore -Pattern '^\.vscode/' -Quiet)) { Add-Content .gitignore "`n.vscode/" }
