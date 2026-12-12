@@ -1,4 +1,4 @@
-#include "Tic4x4_Game.h"
+#include "FourByFour_Game.h"
 #include <iostream>
 #include <cstdlib>
 
@@ -11,7 +11,7 @@ const int SEARCH_DEPTH = 4;      // how many moves ahead the Smart AI looks
 const int DX[4] = { -1, 1, 0, 0 };
 const int DY[4] = { 0, 0, -1, 1 };
 
-//  Tic4x4Board 
+// ==================== Tic4x4Board ====================
 
 Tic4x4Board::Tic4x4Board()
     : bgf::Board<char>(SIZE, SIZE, BLANK) {
@@ -110,7 +110,7 @@ std::vector<bgf::Move<char>> Tic4x4Board::get_valid_moves(char symbol) const {
     return moves;
 }
 
-//  Tic4x4SmartPlayer 
+// ==================== Tic4x4SmartPlayer ====================
 
 Tic4x4SmartPlayer::Tic4x4SmartPlayer(std::string name, char symbol)
     : bgf::Player<char>(name, symbol, bgf::PlayerType::AI) {
@@ -169,7 +169,7 @@ std::optional<bgf::Move<char>> Tic4x4SmartPlayer::choose_move() {
     return best_move;
 }
 
-//  Tic4x4ConsoleUI 
+// ==================== Tic4x4ConsoleUI ====================
 
 Tic4x4ConsoleUI::Tic4x4ConsoleUI()
     : bgf::ConsoleUI<char>(3) {
@@ -209,9 +209,9 @@ std::optional<bgf::Move<char>> Tic4x4ConsoleUI::get_human_move(const bgf::Player
     return bgf::Move<char>(to_x, to_y, player.get_symbol(), from_x, from_y);
 }
 
-//  Entry point 
+// ==================== Entry point ====================
 
-void play_4x4() {
+void play_four_by_four() {
     std::shared_ptr<Tic4x4ConsoleUI> ui(new Tic4x4ConsoleUI());
     std::shared_ptr<Tic4x4Board> board(new Tic4x4Board());
     std::array<std::shared_ptr<bgf::Player<char>>, 2> players = ui->setup_players();

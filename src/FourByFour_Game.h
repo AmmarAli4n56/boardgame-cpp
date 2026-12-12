@@ -59,4 +59,4 @@ public:
 };
 
 // Entry point used by the menu in main.cpp
-void play_4x4();
+void play_four_by_four();
