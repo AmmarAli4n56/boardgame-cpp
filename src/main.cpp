@@ -1,6 +1,8 @@
 #include "BoardGame_Framework.h"
 #include "XO_Game.h"
 #include "Numerical_Game.h"
+#include "Tic4x4_Game.h"
+#include "Pyramid_Game.h"
 #include <iostream>
 
 void play_xo() {
@@ -19,6 +21,8 @@ int main() {
             << "==============================\n"
             << "1. Classic X-O (3x3)\n"
             << "2. Numerical Tic-Tac-Toe (3x3)\n"
+            << "3. 4x4 Tic-Tac-Toe (moving tokens)\n"
+            << "4. Pyramid Tic-Tac-Toe\n"
             << "0. Exit\n"
             << "Choose a game: ";
 
@@ -37,6 +41,12 @@ int main() {
             break;
         case 2:
             play_numerical();
+            break;
+        case 3:
+            play_4x4();
+            break;
+        case 4:
+            play_pyramid();
             break;
         default:
             std::cout << "Invalid choice. Try again.\n";
