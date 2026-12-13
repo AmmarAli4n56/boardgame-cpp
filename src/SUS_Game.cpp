@@ -2,29 +2,20 @@
 #include <algorithm>
 #include <iostream>
 #include <limits>
+#include <sstream>
 #include <utility>
 
+// ==================== SUSBoard ====================
+
+// Creates an empty 3x3 board.
 SUSBoard::SUSBoard()
     : bgf::Board<char>(SIZE, SIZE, BLANK) {
 }
 
-bool SUSBoard::is_valid_symbol(char symbol) {
-    return symbol == LETTER_S || symbol == LETTER_U;
-}
-
-int SUSBoard::score_index(char symbol) {
-    return symbol == LETTER_S ? 0 : 1;
-}
-
-char SUSBoard::other_symbol(char symbol) {
-    return symbol == LETTER_S ? LETTER_U : LETTER_S;
-}
-
-bool SUSBoard::is_sus(char first, char second, char third) const {
-    return first == LETTER_S && second == LETTER_U && third == LETTER_S;
-}
-
+// Checks the row, the column and the two diagonals of the cell (x, y)
+// and counts how many of them spell S-U-S.
 int SUSBoard::count_sus_through(int x, int y) const {
+    auto is_sus = [](char a, char b, char c) { return a == 'S' && b == 'U' && c == 'S'; };
     int count = 0;
 
     if (is_sus(board[x][0], board[x][1], board[x][2])) {
@@ -33,81 +24,86 @@ int SUSBoard::count_sus_through(int x, int y) const {
     if (is_sus(board[0][y], board[1][y], board[2][y])) {
         ++count;
     }
+    // The main diagonal is only checked if the cell is on it.
     if (x == y && is_sus(board[0][0], board[1][1], board[2][2])) {
         ++count;
     }
+    // The anti-diagonal is only checked if the cell is on it.
     if (x + y == SIZE - 1 && is_sus(board[0][2], board[1][1], board[2][0])) {
         ++count;
     }
-
     return count;
 }
 
+// Returns the score of the letter 'S' or 'U'.
+int SUSBoard::get_score(char symbol) const {
+    return symbol == 'S' ? scores[0] : scores[1];
+}
+
+// Positive means this symbol is winning, negative means losing, zero means equal.
+int SUSBoard::score_difference(char symbol) const {
+    char other = symbol == 'S' ? 'U' : 'S';
+    return get_score(symbol) - get_score(other);
+}
+
+// Places the letter on the board, then adds the new sequences to the score
+// of the player who made the move. Returns false if the move is not valid.
 bool SUSBoard::update_board(const bgf::Move<char>& move) {
     int x = move.get_x();
     int y = move.get_y();
     char symbol = move.get_symbol();
 
-    if (!in_bounds(x, y) || !is_valid_symbol(symbol) || board[x][y] != BLANK) {
+    if (!in_bounds(x, y) || board[x][y] != BLANK || (symbol != 'S' && symbol != 'U')) {
         return false;
     }
 
     board[x][y] = symbol;
     ++n_moves;
-    scores[score_index(symbol)] += count_sus_through(x, y);
+    scores[symbol == 'S' ? 0 : 1] += count_sus_through(x, y);
     return true;
 }
 
+// Removes a move. The points of this move must be subtracted first,
+// otherwise the Minimax calculations will be wrong.
 bool SUSBoard::undo_move(const bgf::Move<char>& move) {
     int x = move.get_x();
     int y = move.get_y();
     char symbol = move.get_symbol();
 
-    if (!in_bounds(x, y) || !is_valid_symbol(symbol) || board[x][y] != symbol) {
+    if (!in_bounds(x, y) || board[x][y] != symbol || (symbol != 'S' && symbol != 'U')) {
         return false;
     }
 
-    scores[score_index(symbol)] -= count_sus_through(x, y);
+    scores[symbol == 'S' ? 0 : 1] -= count_sus_through(x, y);
     board[x][y] = BLANK;
     --n_moves;
     return true;
 }
 
-int SUSBoard::get_score(char symbol) const {
-    return is_valid_symbol(symbol) ? scores[score_index(symbol)] : 0;
-}
-
-bool SUSBoard::is_full() const {
-    return n_moves == SIZE * SIZE;
-}
-
-int SUSBoard::score_difference(char symbol) const {
-    return get_score(symbol) - get_score(other_symbol(symbol));
-}
-
+// The result is decided only when the board is full (all 9 cells are used).
+// Win: more points than the opponent.
 bool SUSBoard::is_win(const bgf::Player<char>& player) const {
-    return is_full() && score_difference(player.get_symbol()) > 0;
+    return n_moves == SIZE * SIZE && score_difference(player.get_symbol()) > 0;
 }
 
+// Lose: fewer points than the opponent.
 bool SUSBoard::is_lose(const bgf::Player<char>& player) const {
-    return is_full() && score_difference(player.get_symbol()) < 0;
+    return n_moves == SIZE * SIZE && score_difference(player.get_symbol()) < 0;
 }
 
+// Draw: both players have the same number of points.
 bool SUSBoard::is_draw(const bgf::Player<char>& player) const {
-    return is_full() && score_difference(player.get_symbol()) == 0;
+    return n_moves == SIZE * SIZE && score_difference(player.get_symbol()) == 0;
 }
 
+// Returns a copy of the board (used by the AI to simulate the moves).
 std::unique_ptr<bgf::Board<char>> SUSBoard::clone() const {
     return std::make_unique<SUSBoard>(*this);
 }
 
+// Returns one move for every empty cell.
 std::vector<bgf::Move<char>> SUSBoard::get_valid_moves(char symbol) const {
     std::vector<bgf::Move<char>> moves;
-
-    if (!is_valid_symbol(symbol)) {
-        return moves;
-    }
-
     for (int i = 0; i < rows; ++i) {
         for (int j = 0; j < columns; ++j) {
             if (board[i][j] == BLANK) {
@@ -118,16 +114,19 @@ std::vector<bgf::Move<char>> SUSBoard::get_valid_moves(char symbol) const {
     return moves;
 }
 
+// ==================== SUSMinimaxPlayer ====================
+
 SUSMinimaxPlayer::SUSMinimaxPlayer(std::string name, char symbol)
     : bgf::Player<char>(std::move(name), symbol, bgf::PlayerType::AI) {
 }
 
+// The opponent plays with the other letter.
 char SUSMinimaxPlayer::opponent_symbol() const {
-    return symbol == SUSBoard::LETTER_S ? SUSBoard::LETTER_U : SUSBoard::LETTER_S;
+    return symbol == 'S' ? 'U' : 'S';
 }
-
-int SUSMinimaxPlayer::minimax(SUSBoard& board, int alpha, int beta, bool is_maximizing) const {
-    if (board.is_full()) {
+int SUSMinimaxPlayer::minimax(SUSBoard& board, bool is_maximizing) const {
+    // Base case: the board is full, so the game is over.
+    if (board.get_n_moves() == SUSBoard::SIZE * SUSBoard::SIZE) {
         return board.get_score(symbol) - board.get_score(opponent_symbol());
     }
 
@@ -137,26 +136,16 @@ int SUSMinimaxPlayer::minimax(SUSBoard& board, int alpha, int beta, bool is_maxi
 
     for (const auto& move : board.get_valid_moves(turn_symbol)) {
         board.update_board(move);
-        int score = minimax(board, alpha, beta, !is_maximizing);
+        int score = minimax(board, !is_maximizing);
         board.undo_move(move);
 
-        if (is_maximizing) {
-            best_score = std::max(best_score, score);
-            alpha = std::max(alpha, best_score);
-        }
-        else {
-            best_score = std::min(best_score, score);
-            beta = std::min(beta, best_score);
-        }
-
-        if (alpha >= beta) {
-            break;
-        }
+        best_score = is_maximizing ? std::max(best_score, score)
+            : std::min(best_score, score);
     }
-
     return best_score;
 }
 
+// Simulates every possible move on a copy of the board and returns the best one.
 std::optional<bgf::Move<char>> SUSMinimaxPlayer::choose_move() {
     const auto* current = dynamic_cast<const SUSBoard*>(get_board_ptr());
     if (!current) {
@@ -169,7 +158,7 @@ std::optional<bgf::Move<char>> SUSMinimaxPlayer::choose_move() {
 
     for (const auto& move : simulation.get_valid_moves(symbol)) {
         simulation.update_board(move);
-        int score = minimax(simulation, best_score, std::numeric_limits<int>::max(), false);
+        int score = minimax(simulation, false);
         simulation.undo_move(move);
 
         if (score > best_score) {
@@ -177,101 +166,85 @@ std::optional<bgf::Move<char>> SUSMinimaxPlayer::choose_move() {
             best_move = move;
         }
     }
-
     return best_move;
 }
+
+// ==================== SUSConsoleUI ====================
 
 SUSConsoleUI::SUSConsoleUI(std::shared_ptr<const SUSBoard> board)
     : bgf::ConsoleUI<char>(3), board(std::move(board)) {
 }
 
-char SUSConsoleUI::prompt_symbol(const std::string& player_name) {
-    std::cout << player_name << ", choose your letter (S or U): ";
+// Keeps asking until Player 1 enters S or U (upper or lower case).
+char SUSConsoleUI::prompt_symbol() {
+    std::cout << "Player 1, choose your letter (S or U): ";
 
     std::string input;
     while (std::getline(std::cin >> std::ws, input)) {
         if (input == "S" || input == "s") {
-            return SUSBoard::LETTER_S;
+            return 'S';
         }
         if (input == "U" || input == "u") {
-            return SUSBoard::LETTER_U;
+            return 'U';
         }
         std::cout << "Invalid letter. Enter S or U: ";
     }
-
-    return SUSBoard::LETTER_S;
+    return 'S';
 }
 
-std::shared_ptr<bgf::Player<char>> SUSConsoleUI::create_player(const std::string& name, char symbol, bgf::PlayerType type) const {
-    switch (type) {
-    case bgf::PlayerType::RANDOM:
-        return std::make_shared<bgf::RandomPlayer<char>>(name, symbol);
-    case bgf::PlayerType::AI:
-        return std::make_shared<SUSMinimaxPlayer>(name, symbol);
-    case bgf::PlayerType::HUMAN:
-    default:
-        return std::make_shared<bgf::Player<char>>(name, symbol, bgf::PlayerType::HUMAN);
-    }
-}
-
+// Player 1 chooses a letter and Player 2 gets the other one.
+// Then each player chooses a name and a type (Human, Random or Smart AI).
 std::array<std::shared_ptr<bgf::Player<char>>, 2> SUSConsoleUI::setup_players() {
-    std::string first_name = prompt_player_name("Player 1");
-    char first_symbol = prompt_symbol(first_name);
-    bgf::PlayerType first_type = prompt_player_type("Player 1");
-    std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+    auto create_player = [this](const std::string& label, char symbol) -> std::shared_ptr<bgf::Player<char>> {
+        std::string name = prompt_player_name(label);
+        bgf::PlayerType type = prompt_player_type(label);
+        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
 
-    char second_symbol = first_symbol == SUSBoard::LETTER_S ? SUSBoard::LETTER_U : SUSBoard::LETTER_S;
+        switch (type) {
+        case bgf::PlayerType::RANDOM:
+            return std::make_shared<bgf::RandomPlayer<char>>(name, symbol);
+        case bgf::PlayerType::AI:
+            return std::make_shared<SUSMinimaxPlayer>(name, symbol);
+        case bgf::PlayerType::HUMAN:
+        default:
+            return std::make_shared<bgf::Player<char>>(name, symbol, bgf::PlayerType::HUMAN);
+        }
+        };
 
-    std::string second_name = prompt_player_name("Player 2");
-    std::cout << second_name << ", your letter is " << second_symbol << ".\n";
-    bgf::PlayerType second_type = prompt_player_type("Player 2");
-    std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+    char first_symbol = prompt_symbol();
+    char second_symbol = first_symbol == 'S' ? 'U' : 'S';
+    std::cout << "Player 1 plays " << first_symbol << ", Player 2 plays " << second_symbol << ".\n";
 
     players = {
-        create_player(first_name, first_symbol, first_type),
-        create_player(second_name, second_symbol, second_type)
+        create_player("Player 1", first_symbol),
+        create_player("Player 2", second_symbol)
     };
-
     return players;
 }
 
+// Reads "row column" (0-2) and checks there are no extra characters.
 std::optional<bgf::Move<char>> SUSConsoleUI::get_human_move(const bgf::Player<char>& player) {
     std::cout << "\n" << player.get_name() << " (" << player.get_symbol()
         << "), enter row and column (0 to 2): ";
 
-    int x = 0;
-    int y = 0;
-    std::string rest;
+    std::string line;
+    while (std::getline(std::cin >> std::ws, line)) {
+        std::istringstream input(line);
+        int x, y;
+        char extra;
 
-    while (true) {
-        if (std::cin >> x >> y) {
-            std::getline(std::cin, rest);
-            bool has_extra = rest.find_first_not_of(" \t\r") != std::string::npos;
-
-            if (!has_extra && x >= 0 && x < SUSBoard::SIZE && y >= 0 && y < SUSBoard::SIZE) {
-                break;
-            }
+        // The "extra" read makes sure there is nothing after the two numbers.
+        if (input >> x >> y && !(input >> extra) && x >= 0 && x < SUSBoard::SIZE && y >= 0 && y < SUSBoard::SIZE) {
+            return bgf::Move<char>(x, y, player.get_symbol());
         }
-        else {
-            if (std::cin.eof()) {
-                return std::nullopt;
-            }
-            std::cin.clear();
-            std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-        }
-
         std::cout << "Invalid input. Enter two numbers between 0 and 2: ";
     }
-
-    return bgf::Move<char>(x, y, player.get_symbol());
+    return std::nullopt;
 }
 
+// Prints the board, then the name, letter and score of each player.
 void SUSConsoleUI::display_board_matrix(const std::vector<std::vector<char>>& matrix) const {
     bgf::ConsoleUI<char>::display_board_matrix(matrix);
-
-    if (!board) {
-        return;
-    }
 
     for (const auto& player : players) {
         if (player) {
@@ -281,6 +254,7 @@ void SUSConsoleUI::display_board_matrix(const std::vector<std::vector<char>>& ma
     }
 }
 
+// Creates the board, the UI and the players, then runs the game loop.
 void play_sus() {
     auto board = std::make_shared<SUSBoard>();
     auto ui = std::make_shared<SUSConsoleUI>(board);
