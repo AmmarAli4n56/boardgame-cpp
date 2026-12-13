@@ -229,7 +229,7 @@ std::optional<bgf::Move<char>> FiveByFiveMinimaxPlayer::choose_move() {
     order_moves(moves);
 
     int moves_left = sim->get_rows() * sim->get_columns() - 1 - sim->get_n_moves();
-    int depth = depth_for(moves_left);
+    int depth = depth_for(moves_left); //depth_for(moves_left) decides how many moves ahead the AI searches. Fewer moves left means it can look further, and with 10 or fewer left it looks to the end of the game.
 
     int best_score = -INF;
     std::optional<bgf::Move<char>> best_move = std::nullopt;
