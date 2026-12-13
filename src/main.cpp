@@ -4,12 +4,12 @@
 #include "FourInRow_Game.h"
 #include "FiveByFive_Game.h"
 #include "Word_Game.h"
-// #include "Misere_Game.h"
-// #include "Diamond_Game.h"
+#include "Misere_Game.h"
+#include "Diamond_Game.h"
 #include "FourByFour_Game.h"
 #include "Pyramid_Game.h"
 #include "Numerical_Game.h"
-// #include "Infinity_Game.h"
+#include "Infinity_Game.h"
 #include "Memory_Game.h"
 #include <iostream>
 #include <limits>
@@ -56,10 +56,10 @@ int main() {
 
         switch (choice) {
         case 1:
-            // play_sus();
+            play_sus();
             break;
         case 2:
-            // play_four_in_row();
+            play_four_in_row();
             break;
         case 3:
             play_five_by_five();
@@ -68,22 +68,22 @@ int main() {
             play_word();
             break;
         case 5:
-            // play_misere();
+            play_misere();
             break;
         case 6:
-            // play_diamond();
+            play_diamond();
             break;
         case 7:
-            // play_four_by_four();
+            play_four_by_four();
             break;
         case 8:
-            // play_pyramid();
+            play_pyramid();
             break;
         case 9:
             play_numerical();
             break;
         case 10:
-            // play_infinity();
+            play_infinity();
             break;
         case 11:
             play_memory();

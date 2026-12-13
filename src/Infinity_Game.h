@@ -60,3 +60,4 @@ class InfinityConsoleUI : public bgf::ConsoleUI<char> {
     std::optional<bgf::Move<char>> get_human_move(const bgf::Player<char>& player) override;
 
 };
+void play_infinity();
