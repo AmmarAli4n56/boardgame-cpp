@@ -1,4 +1,4 @@
-#include "FourInARow_Game.h"
+#include "FourInRow_Game.h"
 #include <algorithm>
 #include <iostream>
 #include <limits>
