@@ -5,7 +5,7 @@
 using namespace std;                                            // lets us write cout instead of std::cout, vector instead of std::vector, ...
 using namespace bgf;                                            // lets us write Move instead of bgf::Move, Player instead of bgf::Player, ...
 
-const int WORD_LINES[8][3][2] = {                               // the 8 lines of the board; every cell is {row, column}
+const int WORD_LINES[8][3][2] = {                               // the 8 lines of the board; every cell is {row, column}. A word is read in the order written here: rows left to right, columns and both diagonals top to bottom
     {{0,0}, {0,1}, {0,2}}, {{1,0}, {1,1}, {1,2}}, {{2,0}, {2,1}, {2,2}},   // the 3 rows
     {{0,0}, {1,0}, {2,0}}, {{0,1}, {1,1}, {2,1}}, {{0,2}, {1,2}, {2,2}},   // the 3 columns
     {{0,0}, {1,1}, {2,2}}, {{0,2}, {1,1}, {2,0}}};              // the 2 diagonals
@@ -22,9 +22,8 @@ WordBoard::WordBoard() : Board<char>(3, 3, ' '), valid(26 * 26 * 26, false) {   
         while (file >> w) {                                     // read the file word by word (">>" stops at a space or a new line)
             for (char& ch : w) ch = toupper(ch);                // make every letter a capital letter (char& = change the letter inside w itself)
             if (w.size() != 3) continue;                        // only three-letter words matter
-            int forward = word_number(w[0], w[1], w[2]);        // the number of the word
-            int backward = word_number(w[2], w[1], w[0]);       // the number of the word read backwards
-            if (forward >= 0) { valid[forward] = true; valid[backward] = true; loaded = true; }   // mark both as valid words (delete "valid[backward] = true;" if backwards words must NOT count)
+            int n = word_number(w[0], w[1], w[2]);              // the number of the word (-1 if it has something that is not a letter)
+            if (n >= 0) { valid[n] = true; loaded = true; }     // mark it as a valid word. Only this direction counts: the reversed word (ZOO -> OOZ) is NOT marked
         }                                                       // end of the word loop
         if (loaded) break;                                      // the file was found and read: stop looking
     }                                                           // end of the path loop

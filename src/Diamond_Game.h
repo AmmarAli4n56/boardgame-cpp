@@ -1,5 +1,5 @@
-#pragma once    // Include guard: يمنع إن الملف يتضاف أكتر من مرة
-#include "BoardGame_Framework.h"  // The given framework: الـ framework الجاهز
+#pragma once
+#include "BoardGame_Framework.h"
 #include <array>     // std::array for the two players
 #include <memory>    // shared_ptr و unique_ptr
 #include <optional>  // std::optional اللي بيرجع الحركة
@@ -7,7 +7,7 @@
 #include <vector>    // Lists of moves: قوائم الحركات
 
 // Diamond Tic-Tac-Toe (Game #6)
-// 5x5 board shaped like a diamond (الأركان مش بتتلعب).
+// 7x7 board shaped like a diamond (الأركان مش بتتلعب).
 // Win: the player needs a line of 3 AND a line of 4 in different directions
 // (they can share one mark): خط من 3 وخط من 4 في اتجاهين مختلفين.
 
@@ -18,7 +18,7 @@ class DiamondBoard : public bgf::Board<char> {
 private:
     static const char BLANK = ' ';      // Empty cell: خانة فاضية
     static const char OUTSIDE = '#';    // Outside the diamond: برا شكل المعين (ممنوع)
-    static const int TOTAL_CELLS = 13;  // Playable cells: عدد الخانات اللي بتتلعب
+    static const int TOTAL_CELLS = 25;  // Playable cells: عدد الخانات اللي بتتلعب
 
     // Helper: is there a run of length len for this symbol in direction dir?
     // Directions: 0 horizontal, 1 vertical, 2 diagonal (\), 3 diagonal (/)
@@ -38,14 +38,14 @@ public:
     std::vector<bgf::Move<char>> get_valid_moves(char symbol) const override; // Available moves
 };
 
-// 2nd class: DiamondMinimaxPlayer (Smart AI - Bonus)
+// 2nd class: DiamondMinimaxPlayer (Smart AI-Bonus)
 // Minimax with Alpha-Beta pruning and a depth limit.
-// اللوحة فيها 13 خانة بس، لكن البحث الكامل بطيء، فبنحدد عمق (depth)
+// اللوحة فيها 25 خانة بس، لكن البحث الكامل بطيء، فبنحدد عمق (depth)
 // وعند الحد ده بنقيّم اللوحة بدالة evaluate (heuristic).
 
 class DiamondMinimaxPlayer : public bgf::Player<char> {
 private:
-    static const int MAX_DEPTH = 4;   // How many moves ahead: كام حركة قدام بيفكر
+    static const int MAX_DEPTH = 3;   // How many moves ahead: كام حركة قدام بيفكر
 
     char opponent_symbol() const;     // The other symbol: رمز الخصم
 
