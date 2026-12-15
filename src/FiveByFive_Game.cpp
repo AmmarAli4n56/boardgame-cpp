@@ -1,309 +1,166 @@
-#include "FiveByFive_Game.h"
-#include <algorithm>
-#include <cstdlib>
-#include <iostream>
-#include <limits>
+#include "FiveByFive_Game.h"                                    // our class declarations
+#include <iostream>                                             // cout (screen) and cin (keyboard)
+using namespace std;                                            // lets us write cout instead of std::cout, vector instead of std::vector, ...
+using namespace bgf;                                            // lets us write Move instead of bgf::Move, Player instead of bgf::Player, ...
 
-FiveByFiveBoard::FiveByFiveBoard()
-    : bgf::Board<char>(SIZE, SIZE, BLANK) {
-}
+const int DR[4] = {0, 1, 1, 1};                                 // row step of the 4 directions: right, down, down-right, down-left
+const int DC[4] = {1, 0, 1, -1};                                // column step of the same 4 directions
 
-bool FiveByFiveBoard::update_board(const bgf::Move<char>& move) {
-    int x = move.get_x();
-    int y = move.get_y();
-    char sym = move.get_symbol();
+FiveByFiveBoard::FiveByFiveBoard() : Board<char>(5, 5, ' ') {}  // ": Board<char>(5, 5, ' ')" builds the base class first: 5 rows, 5 columns, all cells blank
 
-    if (n_moves >= MAX_MOVES) {
-        return false;
-    }
+bool FiveByFiveBoard::update_board(const Move<char>& move) {    // try to place a mark
+    int x = move.get_x(), y = move.get_y();                     // the row and column the player chose
+    if (is_finished() || !in_bounds(x, y) || board[x][y] != ' ') return false;   // game over, outside the grid, or cell already taken: illegal
+    board[x][y] = move.get_symbol();                            // write the mark in the cell
+    ++n_moves;                                                  // ++ adds 1 to the number of moves
+    return true;                                                // the move was accepted
+}                                                               // end of update_board
 
-    if (!in_bounds(x, y) || board[x][y] != BLANK) {
-        return false;
-    }
+bool FiveByFiveBoard::undo_move(const Move<char>& move) {       // take a mark back
+    board[move.get_x()][move.get_y()] = ' ';                    // empty the cell
+    --n_moves;                                                  // -- subtracts 1 from the number of moves
+    return true;                                                // the undo worked
+}                                                               // end of undo_move
 
-    board[x][y] = sym;
-    ++n_moves;
-    return true;
-}
+int FiveByFiveBoard::get_score(char symbol) const {             // counts the three-in-a-row sequences of this symbol
+    int total = 0;                                              // number of sequences found so far
+    for (int r = 0; r < 5; ++r) {                               // every row as a starting cell
+        for (int c = 0; c < 5; ++c) {                           // every column as a starting cell
+            for (int d = 0; d < 4; ++d) {                       // every one of the 4 directions
+                int r2 = r + 2 * DR[d], c2 = c + 2 * DC[d];     // the third cell of the window of three
+                if (in_bounds(r2, c2) && board[r][c] == symbol && board[r + DR[d]][c + DC[d]] == symbol && board[r2][c2] == symbol) ++total;   // all three cells are mine: one more sequence
+            }                                                   // end of the direction loop
+        }                                                       // end of the column loop
+    }                                                           // end of the row loop
+    return total;                                               // the number of sequences
+}                                                               // end of get_score
 
-bool FiveByFiveBoard::undo_move(const bgf::Move<char>& move) {
-    int x = move.get_x();
-    int y = move.get_y();
+bool FiveByFiveBoard::is_win(const Player<char>& player) const {    // does this player win?
+    char me = player.get_symbol(), opp = (me == 'X') ? 'O' : 'X';   // "a ? b : c" means: if a is true use b, otherwise use c. So the opponent is O if I am X
+    return is_finished() && get_score(me) > get_score(opp);     // game over and I have more sequences
+}                                                               // end of is_win
 
-    if (!in_bounds(x, y) || board[x][y] == BLANK) {
-        return false;
-    }
+bool FiveByFiveBoard::is_lose(const Player<char>& player) const {   // does this player lose?
+    char me = player.get_symbol(), opp = (me == 'X') ? 'O' : 'X';   // my mark and the opponent's mark
+    return is_finished() && get_score(me) < get_score(opp);     // game over and I have fewer sequences
+}                                                               // end of is_lose
 
-    board[x][y] = BLANK;
-    --n_moves;
-    return true;
-}
+bool FiveByFiveBoard::is_draw(const Player<char>& player) const {   // is it a draw?
+    char me = player.get_symbol(), opp = (me == 'X') ? 'O' : 'X';   // my mark and the opponent's mark
+    return is_finished() && get_score(me) == get_score(opp);    // game over and equal sequences
+}                                                               // end of is_draw
 
-int FiveByFiveBoard::count_sequences(char symbol) const {
-    static const int DR[4] = { 0, 1, 1, 1 };
-    static const int DC[4] = { 1, 0, 1, -1 };
-    int total = 0;
+unique_ptr<Board<char>> FiveByFiveBoard::clone() const {        // make a separate copy of the board
+    return make_unique<FiveByFiveBoard>(*this);                 // make_unique builds a new board that is a copy of this one (*this = this board)
+}                                                               // end of clone
 
-    for (int r = 0; r < rows; ++r) {
-        for (int c = 0; c < columns; ++c) {
-            for (int d = 0; d < 4; ++d) {
-                int r2 = r + 2 * DR[d];
-                int c2 = c + 2 * DC[d];
-                if (!in_bounds(r2, c2)) {
-                    continue;
-                }
-                if (board[r][c] == symbol &&
-                    board[r + DR[d]][c + DC[d]] == symbol &&
-                    board[r2][c2] == symbol) {
-                    ++total;
-                }
-            }
-        }
-    }
-    return total;
-}
+vector<Move<char>> FiveByFiveBoard::get_valid_moves(char symbol) const {   // every legal move for this symbol
+    vector<Move<char>> moves;                                   // an empty list of moves
+    for (int i = 0; i < 5; ++i) {                               // every row
+        for (int j = 0; j < 5; ++j) {                           // every column
+            if (!is_finished() && board[i][j] == ' ') moves.push_back(Move<char>(i, j, symbol));   // an empty cell is a legal move: add it to the list (push_back adds at the end)
+        }                                                       // end of the column loop
+    }                                                           // end of the row loop
+    return moves;                                               // RandomPlayer and the AI use this list
+}                                                               // end of get_valid_moves
 
-bool FiveByFiveBoard::is_win(const bgf::Player<char>& player) const {
-    char s = player.get_symbol();
-    if (n_moves < MAX_MOVES) {
-        return false;
-    }
-    return count_sequences(s) > count_sequences(other(s));
-}
+int FiveByFiveBoard::evaluate_for(char symbol) const {          // estimate how good the position is for this symbol (positive = good for it)
+    if (is_finished()) return 1000 * (get_score(symbol) - get_score(symbol == 'X' ? 'O' : 'X'));   // game over: the exact result, a bigger lead is better
+    char opp = (symbol == 'X') ? 'O' : 'X';                     // the opponent's mark
+    int weight[4] = {0, 1, 10, 100};                            // a window holding 0, 1, 2 or 3 marks of ONE side is worth 0, 1, 10 or 100
+    int value = 0;                                              // running total of the estimate
+    for (int r = 0; r < 5; ++r) {                               // every row as a starting cell
+        for (int c = 0; c < 5; ++c) {                           // every column as a starting cell
+            for (int d = 0; d < 4; ++d) {                       // every one of the 4 directions
+                if (!in_bounds(r + 2 * DR[d], c + 2 * DC[d])) continue;   // the window of three leaves the board: skip it (continue = go to the next loop turn)
+                int mine = 0, theirs = 0;                       // how many of the three cells are mine / the opponent's
+                for (int k = 0; k < 3; ++k) {                   // look at the three cells of the window
+                    char cell = board[r + k * DR[d]][c + k * DC[d]];   // the content of the k-th cell
+                    if (cell == symbol) ++mine; else if (cell == opp) ++theirs;   // count it (blank cells count for nobody)
+                }                                               // end of the window loop
+                if (theirs == 0) value += weight[mine];         // only my marks (or blanks) here: good for me
+                else if (mine == 0) value -= weight[theirs];    // only their marks here: good for the opponent
+            }                                                   // end of the direction loop
+        }                                                       // end of the column loop
+    }                                                           // end of the row loop
+    return value;                                               // positive = good for symbol
+}                                                               // end of evaluate_for
 
-bool FiveByFiveBoard::is_lose(const bgf::Player<char>& player) const {
-    char s = player.get_symbol();
-    if (n_moves < MAX_MOVES) {
-        return false;
-    }
-    return count_sequences(s) < count_sequences(other(s));
-}
+// ==================== the smart player: MINIMAX with ALPHA-BETA PRUNING ====================
+// Minimax: the AI tries a move, then assumes the opponent answers with the move that is WORST for the AI, and so on a few moves ahead.
+// The AI picks the move whose result is best. The AI is the "maximiser" (wants a high value), the opponent is the "minimiser" (wants a low value).
+// Alpha-beta pruning: stop looking at a branch as soon as we know it cannot change the final decision (same answer, much faster).
 
-bool FiveByFiveBoard::is_draw(const bgf::Player<char>& player) const {
-    char s = player.get_symbol();
-    if (n_moves < MAX_MOVES) {
-        return false;
-    }
-    return count_sequences(s) == count_sequences(other(s));
-}
+FiveByFiveMinimaxPlayer::FiveByFiveMinimaxPlayer(string name, char symbol) : Player<char>(name, symbol, PlayerType::AI) {}   // build the base Player with type AI
 
-int FiveByFiveBoard::evaluate_for(char symbol) const {
-    static const int DR[4] = { 0, 1, 1, 1 };
-    static const int DC[4] = { 1, 0, 1, -1 };
-    static const int WEIGHT[4] = { 0, 1, 10, 100 };
-    char opp = other(symbol);
-    int value = 0;
+int FiveByFiveMinimaxPlayer::minimax(FiveByFiveBoard& b, int depth, int alpha, int beta, bool myTurn) const {   // returns the value of the position b ("FiveByFiveBoard&" = work on the original board, not a copy)
+    if (b.is_finished() || depth == 0) return b.evaluate_for(symbol);   // game over or looked far enough: stop and estimate the position (symbol = my mark)
+    char opp = (symbol == 'X') ? 'O' : 'X';                     // the opponent's mark
+    char mover = myTurn ? symbol : opp;                         // whose turn is it in this position?
+    int best = myTurn ? -1000000 : 1000000;                     // the best value found so far: the AI starts as low as possible, the opponent as high as possible
+    for (const auto& move : b.get_valid_moves(mover)) {         // try every legal move ("auto" = the compiler works out the type; "for (x : list)" = for every x in the list)
+        b.update_board(move);                                   // play the move on the copy
+        int score = minimax(b, depth - 1, alpha, beta, !myTurn);    // the value after the OTHER player's best answer (the function calls itself; "!" = not)
+        b.undo_move(move);                                      // take the move back
+        if (myTurn) { best = max(best, score); alpha = max(alpha, best); }     // AI: keep the highest value; alpha = best value the AI is already sure to get
+        else { best = min(best, score); beta = min(beta, best); }              // opponent: keep the lowest value; beta = best value the opponent is already sure to force
+        if (alpha >= beta) break;                               // pruning: the other side would never allow this branch, so skip the remaining moves
+    }                                                           // end of the move loop
+    return best;                                                // the value of this position
+}                                                               // end of minimax
 
-    for (int r = 0; r < rows; ++r) {
-        for (int c = 0; c < columns; ++c) {
-            for (int d = 0; d < 4; ++d) {
-                if (!in_bounds(r + 2 * DR[d], c + 2 * DC[d])) {
-                    continue;
-                }
-                int mine = 0;
-                int theirs = 0;
-                for (int k = 0; k < 3; ++k) {
-                    char cell = board[r + k * DR[d]][c + k * DC[d]];
-                    if (cell == symbol) {
-                        ++mine;
-                    } else if (cell == opp) {
-                        ++theirs;
-                    }
-                }
-                if (theirs == 0) {
-                    value += WEIGHT[mine];
-                } else if (mine == 0) {
-                    value -= WEIGHT[theirs];
-                }
-            }
-        }
-    }
-    return value;
-}
+optional<Move<char>> FiveByFiveMinimaxPlayer::choose_move() {   // the engine calls this on the AI's turn
+    unique_ptr<Board<char>> copy = get_board_ptr()->clone();    // a private copy of the real board (get_board_ptr() = the board the engine gave us); we never touch the real one
+    FiveByFiveBoard* b = dynamic_cast<FiveByFiveBoard*>(copy.get());   // dynamic_cast = treat the copy as a 5x5 board so we can use its extra functions
+    int movesLeft = 24 - b->get_n_moves();                      // how many moves remain in the game
+    int depth = movesLeft;                                      // 8 moves or fewer left: look all the way to the end (exact)
+    if (movesLeft > 18) depth = 3;                              // many moves left: only 3 moves ahead, otherwise it is too slow
+    else if (movesLeft > 14) depth = 4;                         // fewer moves left: 4 moves ahead
+    else if (movesLeft > 12) depth = 5;                         // fewer still: 5 moves ahead
+    else if (movesLeft > 8) depth = 6;                          // 9 to 12 moves left: 6 moves ahead
+    optional<Move<char>> best;                                  // the best move so far (it starts as "nothing")
+    int bestScore = -1000000;                                   // the value of the best move so far
+    for (const auto& move : b->get_valid_moves(symbol)) {       // try each of my legal moves
+        b->update_board(move);                                  // play it on the copy
+        int score = minimax(*b, depth - 1, bestScore, 1000000, false);   // value after the opponent's best answer (*b = the board itself)
+        b->undo_move(move);                                     // take it back
+        if (score > bestScore) { bestScore = score; best = move; }   // better than all the moves tried before: remember it
+    }                                                           // end of the move loop
+    return best;                                                // the engine plays this move
+}                                                               // end of choose_move
 
-std::unique_ptr<bgf::Board<char>> FiveByFiveBoard::clone() const {
-    return std::make_unique<FiveByFiveBoard>(*this);
-}
+// ==================== screen and keyboard ====================
 
-std::vector<bgf::Move<char>> FiveByFiveBoard::get_valid_moves(char symbol) const {
-    std::vector<bgf::Move<char>> moves;
-    if (n_moves >= MAX_MOVES) {
-        return moves;
-    }
-    moves.reserve(SIZE * SIZE - n_moves);
+array<shared_ptr<Player<char>>, 2> FiveByFiveConsoleUI::setup_players() {   // build both players
+    array<shared_ptr<Player<char>>, 2> players;                 // two empty slots for the players
+    char symbols[2] = {'X', 'O'};                               // player 1 plays X, player 2 plays O
+    for (int i = 0; i < 2; ++i) {                               // once for each player
+        string label = (i == 0) ? "Player X" : "Player O";      // the text shown when asking
+        string name = prompt_player_name(label);                // ask for the name (this function comes from ConsoleUI)
+        PlayerType type = prompt_player_type(label);            // ask: 1 human, 2 random computer, 3 smart AI (also from ConsoleUI)
+        if (type == PlayerType::RANDOM) players[i] = make_shared<RandomPlayer<char>>(name, symbols[i]);          // random computer from the framework
+        else if (type == PlayerType::AI) players[i] = make_shared<FiveByFiveMinimaxPlayer>(name, symbols[i]);    // our smart player (make_shared builds the object and a shared_ptr to it)
+        else players[i] = make_shared<Player<char>>(name, symbols[i], PlayerType::HUMAN);                         // a human: the UI will ask for his moves
+    }                                                           // end of the player loop
+    return players;                                             // give the two players back
+}                                                               // end of setup_players
 
-    for (int i = 0; i < rows; ++i) {
-        for (int j = 0; j < columns; ++j) {
-            if (board[i][j] == BLANK) {
-                moves.emplace_back(i, j, symbol);
-            }
-        }
-    }
-    return moves;
-}
+optional<Move<char>> FiveByFiveConsoleUI::get_human_move(const Player<char>& player) {   // read a move from the keyboard
+    int x, y;                                                   // the row and column typed by the player
+    cout << "\n" << player.get_name() << " (" << player.get_symbol() << "), enter row and column (0 to 4): ";   // show whose turn it is
+    while (!(cin >> x >> y)) {                                  // repeat while what was typed is not two numbers
+        cin.clear();                                            // reset cin after the failed read
+        cin.ignore(1000, '\n');                                 // throw away the wrong text (up to the end of the line)
+        cout << "Please type two numbers: ";                    // ask again
+    }                                                           // end of the input loop
+    return Move<char>(x, y, player.get_symbol());               // the board checks the range; if it is wrong the engine prints "Invalid move. Try again."
+}                                                               // end of get_human_move
 
-FiveByFiveMinimaxPlayer::FiveByFiveMinimaxPlayer(std::string name, char symbol)
-    : bgf::Player<char>(std::move(name), symbol, bgf::PlayerType::AI) {
-}
-
-char FiveByFiveMinimaxPlayer::opponent_symbol() const {
-    return (this->symbol == 'X') ? 'O' : 'X';
-}
-
-int FiveByFiveMinimaxPlayer::depth_for(int moves_left) const {
-    if (moves_left > 18) return 3;
-    if (moves_left > 14) return 4;
-    if (moves_left > 12) return 5;
-    if (moves_left > 10) return 6;
-    return moves_left;
-}
-
-int FiveByFiveMinimaxPlayer::leaf_value(const FiveByFiveBoard& b) const {
-    if (b.is_finished()) {
-        int diff = b.get_score(this->symbol) - b.get_score(opponent_symbol());
-        if (diff > 0) return WIN_VALUE + diff;
-        if (diff < 0) return -WIN_VALUE + diff;
-        return 0;
-    }
-    return b.evaluate_for(this->symbol);
-}
-
-void FiveByFiveMinimaxPlayer::order_moves(std::vector<bgf::Move<char>>& moves) {
-    std::stable_sort(moves.begin(), moves.end(),
-        [](const bgf::Move<char>& a, const bgf::Move<char>& b) {
-            int da = std::abs(a.get_x() - 2) + std::abs(a.get_y() - 2);
-            int db = std::abs(b.get_x() - 2) + std::abs(b.get_y() - 2);
-            return da < db;
-        });
-}
-
-int FiveByFiveMinimaxPlayer::minimax(FiveByFiveBoard& b, int depth, int alpha, int beta, bool maximizing) const {
-    if (b.is_finished() || depth == 0) {
-        return leaf_value(b);
-    }
-
-    char mover = maximizing ? this->symbol : opponent_symbol();
-    std::vector<bgf::Move<char>> moves = b.get_valid_moves(mover);
-    if (moves.empty()) {
-        return leaf_value(b);
-    }
-    order_moves(moves);
-
-    if (maximizing) {
-        int best = -INF;
-        for (const auto& move : moves) {
-            b.update_board(move);
-            best = std::max(best, minimax(b, depth - 1, alpha, beta, false));
-            b.undo_move(move);
-            alpha = std::max(alpha, best);
-            if (alpha >= beta) {
-                break;
-            }
-        }
-        return best;
-    }
-
-    int best = INF;
-    for (const auto& move : moves) {
-        b.update_board(move);
-        best = std::min(best, minimax(b, depth - 1, alpha, beta, true));
-        b.undo_move(move);
-        beta = std::min(beta, best);
-        if (alpha >= beta) {
-            break;
-        }
-    }
-    return best;
-}
-
-std::optional<bgf::Move<char>> FiveByFiveMinimaxPlayer::choose_move() {
-    const bgf::Board<char>* real = this->get_board_ptr();
-    if (!real) return std::nullopt;
-
-    std::unique_ptr<bgf::Board<char>> copy = real->clone();
-    FiveByFiveBoard* sim = dynamic_cast<FiveByFiveBoard*>(copy.get());
-    if (!sim) return std::nullopt;
-
-    std::vector<bgf::Move<char>> moves = sim->get_valid_moves(this->symbol);
-    if (moves.empty()) return std::nullopt;
-    order_moves(moves);
-
-    int moves_left = sim->get_rows() * sim->get_columns() - 1 - sim->get_n_moves();
-    int depth = depth_for(moves_left); //depth_for(moves_left) decides how many moves ahead the AI searches. Fewer moves left means it can look further, and with 10 or fewer left it looks to the end of the game.
-
-    int best_score = -INF;
-    std::optional<bgf::Move<char>> best_move = std::nullopt;
-    int alpha = -INF;
-
-    for (const auto& move : moves) {
-        sim->update_board(move);
-        int score = minimax(*sim, depth - 1, alpha, INF, false);
-        sim->undo_move(move);
-
-        if (score > best_score) {
-            best_score = score;
-            best_move = move;
-        }
-        alpha = std::max(alpha, best_score);
-    }
-
-    return best_move;
-}
-
-FiveByFiveConsoleUI::FiveByFiveConsoleUI()
-    : bgf::ConsoleUI<char>(3) {
-}
-
-void FiveByFiveConsoleUI::display_board_matrix(const std::vector<std::vector<char>>& matrix) const {
-    bgf::ConsoleUI<char>::display_board_matrix(matrix);
-    if (board_ref) {
-        std::cout << "Score -> X: " << board_ref->get_score('X')
-                  << "   O: " << board_ref->get_score('O') << "\n\n";
-    }
-}
-
-std::array<std::shared_ptr<bgf::Player<char>>, 2> FiveByFiveConsoleUI::setup_players() {
-    auto create_player = [this](const std::string& label, char symbol) -> std::shared_ptr<bgf::Player<char>> {
-        std::string name = prompt_player_name(label);
-        bgf::PlayerType type = prompt_player_type(label);
-
-        switch (type) {
-        case bgf::PlayerType::RANDOM:
-            return std::make_shared<bgf::RandomPlayer<char>>(name, symbol);
-        case bgf::PlayerType::AI:
-            return std::make_shared<FiveByFiveMinimaxPlayer>(name, symbol);
-        case bgf::PlayerType::HUMAN:
-        default:
-            return std::make_shared<bgf::Player<char>>(name, symbol, bgf::PlayerType::HUMAN);
-        }
-    };
-
-    return {
-        create_player("Player X", 'X'),
-        create_player("Player O", 'O')
-    };
-}
-
-std::optional<bgf::Move<char>> FiveByFiveConsoleUI::get_human_move(const bgf::Player<char>& player) {
-    int x, y;
-    std::cout << "\n" << player.get_name() << " (" << player.get_symbol()
-              << "), enter row and column (0 to 4): ";
-
-    while (!(std::cin >> x >> y) || x < 0 || x > 4 || y < 0 || y > 4) {
-        std::cin.clear();
-        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-        std::cout << "Invalid input. Please enter two numbers between 0 and 4: ";
-    }
-
-    return bgf::Move<char>(x, y, player.get_symbol());
-}
-
-void play_five_by_five() {
-    auto ui = std::make_shared<FiveByFiveConsoleUI>();
-    auto board = std::make_shared<FiveByFiveBoard>();
-    ui->set_board(board);
-    auto players = ui->setup_players();
-
-    bgf::GameEngine<char> game(board, players, ui);
-    game.run();
-}
+void play_five_by_five() {                                      // plays one complete game
+    auto ui = make_shared<FiveByFiveConsoleUI>();               // the screen ("auto" = the compiler works out the type)
+    auto board = make_shared<FiveByFiveBoard>();                // the empty board
+    auto players = ui->setup_players();                         // ask for names and player types
+    GameEngine<char> game(board, players, ui);                  // the framework's engine controls the turns
+    game.run();                                                 // play until the game is over
+    cout << "Final score -> X: " << board->get_score('X') << "   O: " << board->get_score('O') << "\n";   // show the sequences of both players
+}                                                               // end of play_five_by_five

@@ -12,16 +12,16 @@ const int DC[4] = { 1, 0, 1, -1 };
 
 // DiamondBoard
 
-// Constructor: بينده على constructor الـ Board بلوحة 5x5 فاضية
+// Constructor: بينده على constructor الـ Board 7x7بلوحة  فاضية
 // وبعدين بنقفل الخانات اللي برا المعين بعلامة '#'
 DiamondBoard::DiamondBoard()
-    : bgf::Board<char>(5, 5, BLANK) {
+    : bgf::Board<char>(7, 7, BLANK) {
 
-    for (int r = 0; r < 5; r++) {
-        for (int c = 0; c < 5; c++) {
-            // A cell is inside the diamond if its distance from the center (2,2) <= 2
+    for (int r = 0; r < 7; r++) {
+        for (int c = 0; c < 7; c++) {
+            // A cell is inside the diamond if its distance from the center (3,3) <= 3
             // لو أبعد من كده تبقى ركن، فنقفلها
-            if (abs(r - 2) + abs(c - 2) > 2) {
+            if (abs(r - 3) + abs(c - 3) > 3) {
                 board[r][c] = OUTSIDE;
             }
         }
@@ -114,7 +114,7 @@ bool DiamondBoard::is_win(const bgf::Player<char>& player) const {
     return false;
 }
 
-// is_draw: all 13 cells are filled and nobody won -> draw: تعادل
+// is_draw: all 25 cells are filled and nobody won -> draw: تعادل
 bool DiamondBoard::is_draw(const bgf::Player<char>& player) const {
     return n_moves == TOTAL_CELLS && !is_win(player);
 }
@@ -317,20 +317,20 @@ std::array<std::shared_ptr<bgf::Player<char>>, 2> DiamondConsoleUI::setup_player
     return { playerX, playerO };
 }
 
-// get_human_move: reads row and column from the user (0 to 4)
+// get_human_move: reads row and column from the user (0 to 6)
 std::optional<bgf::Move<char>> DiamondConsoleUI::get_human_move(const bgf::Player<char>& player) {
     int x;  // Row: رقم الصف
     int y;  // Column: رقم العمود
 
     std::cout << "\n" << player.get_name() << " (" << player.get_symbol()
-              << "), enter row and column (0 to 4): ";
+              << "), enter row and column (0 to 6): ";
 
     // Repeat until the input is valid: نكرر لحد ما يدخل رقمين صح
     // A cell outside the diamond is rejected by the board (Invalid move)
-    while (!(std::cin >> x >> y) || x < 0 || x > 4 || y < 0 || y > 4) {
+    while (!(std::cin >> x >> y) || x < 0 || x > 6 || y < 0 || y > 6) {
         std::cin.clear();  // Fix cin state if letters were typed
         std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-        std::cout << "Invalid input. Enter two numbers between 0 and 4: ";
+        std::cout << "Invalid input. Enter two numbers between 0 and 6: ";
     }
 
     return bgf::Move<char>(x, y, player.get_symbol());
@@ -340,7 +340,7 @@ std::optional<bgf::Move<char>> DiamondConsoleUI::get_human_move(const bgf::Playe
 void play_diamond() {
     auto ui = std::make_shared<DiamondConsoleUI>();      // Screen: الشاشة
     auto board = std::make_shared<DiamondBoard>();       // Board: اللوحة
-    auto players = ui->setup_players();                  // Players: اللاعبين
+    auto players = ui->setup_players();     // Players: اللاعبين
 
     bgf::GameEngine<char> game(board, players, ui);      // The manager holds everything
     game.run();                                          // Start the game: تشغيل اللعبة

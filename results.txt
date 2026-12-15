@@ -1,0 +1,3 @@
+Player 1	Player 2	0
+smart	random	0
+smart	random	0

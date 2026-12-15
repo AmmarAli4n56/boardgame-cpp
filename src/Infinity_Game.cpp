@@ -198,3 +198,13 @@ std::optional<bgf::Move<char>> InfinityConsoleUI::get_human_move(const bgf::Play
     // نرجع الحركة: مكانها + رمز اللاعب
     return bgf::Move<char>(x, y, player.get_symbol());
 }
+
+// play_infinity: starts one complete game (main.cpp calls this)
+void play_infinity() {
+    auto ui = std::make_shared<InfinityConsoleUI>();   // the screen
+    auto board = std::make_shared<InfinityBoard>();    // the empty board
+    auto players = ui->setup_players();                // ask for names and player types
+
+    bgf::GameEngine<char> game(board, players, ui);    // the engine that controls the turns
+    game.run();                                        // play until the game is over
+}
