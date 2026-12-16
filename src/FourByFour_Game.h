@@ -35,11 +35,12 @@ public:
     std::vector<bgf::Move<char>> get_valid_moves(char symbol) const override;
 };
 
-// Smart AI (depth-limited minimax) - used for the individual-game bonus
+// Smart AI (depth-limited minimax + board evaluation) - used for the individual-game bonus
 class Tic4x4SmartPlayer : public bgf::Player<char> {
 private:
     char opponent_symbol() const;
-    int minimax(bgf::Board<char>& sim_board, int depth, bool is_maximizing) const;
+    int evaluate(const std::vector<std::vector<char>>& b) const;
+    int minimax(bgf::Board<char>& sim_board, int depth, int alpha, int beta, bool is_maximizing) const;
 
 public:
     Tic4x4SmartPlayer(std::string name, char symbol);
