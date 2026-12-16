@@ -32,8 +32,13 @@ struct Button { RectF area; std::function<void()> action; };
 
 static std::vector<Button> buttons;
 static Screen screen = INTRO;
-static int theme = 0, gameId = 0, field = 0, rollLeft = 0;
+static int theme = 0, gameId = 0, field = 0;
+
+// Roll animation state (fast -> slow -> lock-in flash -> fate modal)
+static int rollSteps = 0, rollWait = 0;
+static float rollLockUntil = -1.0f;
 static bool fatePick = false;
+
 static float anim = -1, menuFade = 1.0f, mouseX = 640, mouseY = 300;
 static PlayerInfo info[2] = { { "Player 1", 0, 'X' }, { "Player 2", 1, 'O' } };
 static char typed = 'A';
@@ -41,6 +46,7 @@ static std::unique_ptr<IGame> game;
 static int wins[2] = { 0, 0 }, draws = 0;
 static bool recorded = false, showLines = true, showAbout = false;
 static int lbScroll = 0;
+static bool lbDirty = true;
 static float now = 0, lockNoticeUntil = -1.0f;
 static float hover[GAME_COUNT] = {};
 static float sx = 1, sy = 1;
@@ -117,7 +123,7 @@ static const GameGuide GUIDES[GAME_COUNT] = {
     { L"Click one of your 4 tokens, then click an adjacent empty square (no diagonals).",
       L"Align 3 of your tokens horizontally, vertically, or diagonally.",
       L"Your opponent maneuvers 3 of their tokens into a straight line.",
-      L"Neither player can force a 3-in-a-row alignment (mutual repetition)." },
+      L"A player has no legal adjacent moves left, or 100 moves are reached." },
     { L"Place X or O inside the 9 cells of the pyramid (base 5, mid 3, top 1).",
       L"First player to align 3 marks horizontally, vertically, or diagonally.",
       L"Your opponent connects 3 marks inside the pyramid first.",
@@ -151,13 +157,27 @@ static std::pair<char, char> MarkPair(int id) {
     return { 'X', 'O' };
 }
 
-// Soft, crisp 18ms mechanical click sound in memory (no annoying beep)
+static void StartRoll() {
+    fatePick = false;
+    rollLockUntil = -1.0f;
+    rollSteps = 16;
+    rollWait = 1;
+}
+
+static int RollStepDelay(int stepsLeft) {
+    if (stepsLeft > 10) return 5;   // clear, comfortable start (~150ms per card)
+    if (stepsLeft > 6)  return 8;   // gentle slowdown
+    if (stepsLeft > 3)  return 13;  // steady deceleration
+    if (stepsLeft > 1)  return 18;  // suspenseful ticks
+    return 24;                      // final slow landing
+}
+
 static void PlaySoftClick() {
     if (!sfxOn) return;
     static std::vector<unsigned char> wav;
     if (wav.empty()) {
         const int rate = 22050;
-        const int samples = rate * 18 / 1000; // 18ms ultra-short tap
+        const int samples = rate * 18 / 1000;
         const int dataSize = samples * 2;
         wav.resize(44 + dataSize);
         auto put32 = [&](int off, unsigned int v) {
@@ -262,7 +282,27 @@ static void UpdateWinCells() {
             char a = game->cell(line[0][0], line[0][1]);
             char b = game->cell(line[1][0], line[1][1]);
             char c = game->cell(line[2][0], line[2][1]);
-            if (dictBoard.is_word(a, b, c) || dictBoard.is_word(c, b, a)) {
+            if (dictBoard.is_word(a, b, c)) {
+                for (int k = 0; k < 3; ++k)
+                    winCells.push_back({ line[k][0], line[k][1] });
+                winCellsStart = now;
+            }
+        }
+        return;
+    }
+
+    if (gameId == NUMERICAL && game->over() && game->winner() >= 0 && winCells.empty()) {
+        static const int L[8][3][2] = {
+            {{0,0},{0,1},{0,2}}, {{1,0},{1,1},{1,2}}, {{2,0},{2,1},{2,2}},
+            {{0,0},{1,0},{2,0}}, {{0,1},{1,1},{2,1}}, {{0,2},{1,2},{2,2}},
+            {{0,0},{1,1},{2,2}}, {{0,2},{1,1},{2,0}}
+        };
+        for (const auto& line : L) {
+            char a = game->cell(line[0][0], line[0][1]);
+            char b = game->cell(line[1][0], line[1][1]);
+            char c = game->cell(line[2][0], line[2][1]);
+            if (a != ' ' && b != ' ' && c != ' ' &&
+                (a - '0') + (b - '0') + (c - '0') == 15) {
                 for (int k = 0; k < 3; ++k)
                     winCells.push_back({ line[k][0], line[k][1] });
                 winCellsStart = now;
@@ -307,6 +347,8 @@ static void OpenSetup(int id) {
     gameId = id;
     field = 0;
     fatePick = false;
+    rollSteps = 0;
+    rollLockUntil = -1.0f;
     lockNoticeUntil = -1.0f;
     auto pair = MarkPair(id);
     if (info[0].mark != pair.first && info[0].mark != pair.second) {
@@ -340,6 +382,7 @@ static void Record() {
     int w = game->winner();
     if (w < 0) ++draws; else ++wins[w];
     std::ofstream("results.txt", std::ios::app) << info[0].name << '\t' << info[1].name << '\t' << w << '\n';
+    lbDirty = true;
 }
 
 static void AfterMove() {
@@ -348,7 +391,7 @@ static void AfterMove() {
     if (after == before) return;
     int at = -1;
     for (size_t i = 0; i < after.size(); ++i)
-        if (after[i] != before[i] && after[i] != ' ') at = static_cast<int>(i);
+        if (before[i] == ' ' && after[i] != ' ') at = static_cast<int>(i);
     before = after;
 
     if (at >= 0) {
@@ -361,7 +404,10 @@ static void AfterMove() {
         }
     }
 
-    auto found = FindLines(*game, gameId);
+    int w = game->winner();
+    char winMark = (w >= 0 && HasMarkChoice(gameId)) ? info[w].mark : 0;
+   char wm = (game->over() && game->winner() >= 0) ? info[game->winner()].mark : 0;
+   auto found = FindLines(*game, gameId, wm);
     size_t prevCount = activeLines.size();
     for (const auto& f : found) {
         bool exists = false;
@@ -377,7 +423,8 @@ static void AfterMove() {
             popups.push_back({ at / game->cols(), at % game->cols(), now + k * 0.15f });
     }
     SyncNumTyped();
-    PlayFx((game->over() || gained > 0) ? WIN : MOVE);
+    bool wonOrScored = (game->over() && game->winner() >= 0) || gained > 0;
+    PlayFx(wonOrScored ? WIN : MOVE);
     Record();
 }
 
@@ -392,6 +439,8 @@ static void DrawTopControls(Graphics& g, bool includeAbout = false) {
             showAbout = false;
             rules = -1;
             fatePick = false;
+            rollSteps = 0;
+            rollLockUntil = -1.0f;
             wins[0] = wins[1] = draws = 0;
         });
         leftX += 110.0f;
@@ -428,26 +477,37 @@ static int LiveScore(int playerIdx) {
 }
 
 static void DrawLeaderboard(Graphics& g) {
-    std::map<std::string, std::pair<int, int>> stats;
-    std::vector<std::string> recent;
-    std::ifstream file("results.txt");
-    std::string a, b, w;
-    while (std::getline(file, a, '\t') && std::getline(file, b, '\t') && std::getline(file, w)) {
-        ++stats[a].second;
-        ++stats[b].second;
-        if (w == "0") ++stats[a].first;
-        if (w == "1") ++stats[b].first;
-        recent.push_back(w == "0" ? a + " beat " + b : w == "1" ? b + " beat " + a : a + " draw " + b);
+    static std::vector<std::pair<std::string, std::pair<int, int>>> top;
+    static std::string lastSummary;
+
+    if (lbDirty) {
+        lbDirty = false;
+        top.clear();
+        lastSummary.clear();
+        std::map<std::string, std::pair<int, int>> stats;
+        std::ifstream file("results.txt");
+        std::string a, b, w;
+        while (std::getline(file, a, '\t') && std::getline(file, b, '\t') && std::getline(file, w)) {
+            ++stats[a].second;
+            ++stats[b].second;
+            if (w == "0") ++stats[a].first;
+            if (w == "1") ++stats[b].first;
+            lastSummary = (w == "0") ? (a + " beat " + b) : (w == "1") ? (b + " beat " + a) : (a + " draw " + b);
+        }
+        top.assign(stats.begin(), stats.end());
+        std::sort(top.begin(), top.end(), [](const auto& x, const auto& y) {
+            if (x.second.first != y.second.first) return x.second.first > y.second.first;
+            return x.second.second < y.second.second;
+        });
     }
-    std::vector<std::pair<std::string, std::pair<int, int>>> top(stats.begin(), stats.end());
-    std::sort(top.begin(), top.end(), [](const auto& x, const auto& y) {
-        if (x.second.first != y.second.first) return x.second.first > y.second.first;
-        return x.second.second < y.second.second;
-    });
 
     Panel(g, 920, 56, 340, 185, THEMES[theme].main, 225);
     Text(g, L"HALL OF CHAMPIONS", 932, 62, 240, 24, 15, THEMES[theme].gold, false, L"Georgia");
-    Btn(g, L"CLEAR", 1180, 62, 70, 24, false, [] { DeleteFileW(L"results.txt"); lbScroll = 0; });
+    Btn(g, L"CLEAR", 1180, 62, 70, 24, false, [] {
+        DeleteFileW(L"results.txt");
+        lbScroll = 0;
+        lbDirty = true;
+    });
 
     int maxRows = 4;
     if (lbScroll > static_cast<int>(top.size()) - maxRows) lbScroll = std::max(0, static_cast<int>(top.size()) - maxRows);
@@ -480,8 +540,38 @@ static void DrawLeaderboard(Graphics& g) {
     if (top.size() > static_cast<size_t>(maxRows))
         Text(g, L"scroll wheel for more (" + std::to_wstring(top.size()) + L" players)", 932, 180, 316, 16, 11, GREY, false);
 
-    if (!recent.empty())
-        Text(g, L"Last: " + W(recent.back()), 932, 212, 316, 18, 12, GREY, false);
+    if (!lastSummary.empty())
+        Text(g, L"Last: " + W(lastSummary), 932, 212, 316, 18, 12, GREY, false);
+}
+
+static void DrawCardGlow(Graphics& g, float x, float y, float w, float h, Color glowCol, int fillAlpha) {
+    // 3 soft outer aura layers around the card
+    for (int layerIdx = 3; layerIdx >= 1; --layerIdx) {
+        float pad = layerIdx * 5.0f;
+        float rx = x - pad, ry = y - pad, rw = w + pad * 2, rh = h + pad * 2;
+        float d = 24.0f + pad;
+        GraphicsPath auraPath;
+        auraPath.AddArc(rx, ry, d, d, 180, 90);
+        auraPath.AddArc(rx + rw - d, ry, d, d, 270, 90);
+        auraPath.AddArc(rx + rw - d, ry + rh - d, d, d, 0, 90);
+        auraPath.AddArc(rx, ry + rh - d, d, d, 90, 90);
+        auraPath.CloseFigure();
+        int alpha = (layerIdx == 3) ? 28 : (layerIdx == 2) ? 62 : 115;
+        Pen auraPen(Fade(glowCol, alpha), layerIdx * 2.5f);
+        g.DrawPath(&auraPen, &auraPath);
+    }
+
+    // Inner themed luminescence fill so text & preview remain crisp
+    float d = 24.0f;
+    GraphicsPath innerPath;
+    innerPath.AddArc(x + 2, y + 2, d, d, 180, 90);
+    innerPath.AddArc(x + w - 2 - d, y + 2, d, d, 270, 90);
+    innerPath.AddArc(x + w - 2 - d, y + h - 2 - d, d, d, 0, 90);
+    innerPath.AddArc(x + 2, y + h - 2 - d, d, d, 90, 90);
+    innerPath.CloseFigure();
+    LinearGradientBrush wash(PointF(x, y), PointF(x, y + h),
+        Fade(glowCol, fillAlpha), Fade(glowCol, fillAlpha / 2));
+    g.FillPath(&wash, &innerPath);
 }
 
 static void DrawMenu(Graphics& g) {
@@ -490,23 +580,45 @@ static void DrawMenu(Graphics& g) {
     Text(g, L"CHOOSE YOUR", 40, 80, 500, 50, 40, WHITE, false, L"Georgia");
     Text(g, L"ARENA", 40, 128, 500, 50, 40, t.gold, false, L"Georgia");
 
-    Panel(g, 40, 204, 240, 38, t.gold, 225);
-    DrawDiceIcon(g, 56, 213, 20, t.gold);
-    Text(g, L"ROLL RANDOM GAME", 82, 204, 188, 38, 13.5f, t.gold, true, L"Consolas");
-    buttons.push_back({ RectF(40, 204, 240, 38), [] { fatePick = false; rollLeft = 40; } });
+    bool rolling = (rollSteps > 0);
+    bool lockedCard = (now < rollLockUntil);
+
+    Panel(g, 40, 204, 240, 38, rolling ? t.main : t.gold, 225);
+    DrawDiceIcon(g, 56, 213, 20, rolling ? t.main : t.gold);
+    Text(g, rolling ? L"ROLLING FATE..." : L"ROLL RANDOM GAME", 82, 204, 188, 38, 13.5f,
+         rolling ? t.main : t.gold, true, L"Consolas");
+    buttons.push_back({ RectF(40, 204, 240, 38), [] { StartRoll(); } });
 
     DrawLeaderboard(g);
     for (int i = 0; i < GAME_COUNT; ++i) {
         float x = 40.0f + (i % 4) * 305, y = 258.0f + (i / 4) * 150;
-        bool lit = (rollLeft > 0 || fatePick) ? gameId == i
+        bool isRollTarget = (rolling || lockedCard || fatePick) && (gameId == i);
+        bool lit = (rolling || lockedCard || fatePick) ? isRollTarget
                  : mouseX >= x && mouseX <= x + 290 && mouseY >= y && mouseY <= y + 140;
-        hover[i] += ((lit ? 1.0f : 0.0f) - hover[i]) * 0.25f;
+
+        float targetHover = isRollTarget ? (lockedCard ? 1.6f : 1.25f) : (lit ? 1.0f : 0.0f);
+        hover[i] += (targetHover - hover[i]) * (isRollTarget ? 0.45f : 0.25f);
         float grow = 6 * hover[i];
-        Panel(g, x - grow, y - grow, 290 + 2 * grow, 140 + 2 * grow, lit ? t.gold : Fade(t.main, 110), 220);
+        float cx = x - grow, cy = y - grow, cw = 290 + 2 * grow, ch = 140 + 2 * grow;
+
+        // Dim non-active cards slightly during roll so the glowing card pops out
+        int panelAlpha = (rolling || lockedCard) && !isRollTarget ? 140 : 225;
+        Color borderCol = isRollTarget ? (lockedCard ? t.gold : t.main)
+                        : lit          ? t.gold
+                                       : Fade(t.main, 110);
+
+        Panel(g, cx, cy, cw, ch, borderCol, panelAlpha);
+
+        if (isRollTarget) {
+            Color glowCol = lockedCard ? t.gold : t.main;
+            int washAlpha = lockedCard ? 95 : 70;
+            DrawCardGlow(g, cx, cy, cw, ch, glowCol, washAlpha);
+        }
 
         Text(g, NAMES[i], x + 14, y + 12, 234, 26, 15.0f, WHITE, false, L"Georgia");
         Preview(g, i, x + 65, y + 44, 160, 66, t);
-        Text(g, L"LAUNCH  >", x + 14, y + 114, 262, 20, 11.5f, t.gold, false, L"Consolas");
+        Text(g, isRollTarget && lockedCard ? L"SELECTED!" : L"LAUNCH  >", x + 14, y + 114, 262, 20, 11.5f,
+             isRollTarget && !lockedCard ? t.main : t.gold, false, L"Consolas");
         Btn(g, L"?", x + 252, y + 8, 28, 24, false, [i] { rules = i; });
         buttons.push_back({ RectF(x, y, 290, 140), [i] { OpenSetup(i); } });
     }
@@ -525,7 +637,7 @@ static void DrawMenu(Graphics& g) {
         Text(g, GUIDES[gameId].how, 405, 316, 470, 44, 13.5f, WHITE, true);
         Preview(g, gameId, 560, 362, 160, 52, t);
         Btn(g, L"START ARENA", 395, 426, 175, 40, true, [] { OpenSetup(gameId); });
-        Btn(g, L"REROLL", 582, 426, 150, 40, false, [] { fatePick = false; rollLeft = 40; });
+        Btn(g, L"REROLL", 582, 426, 150, 40, false, [] { StartRoll(); });
         Btn(g, L"CANCEL", 744, 426, 140, 40, false, [] { fatePick = false; });
     }
 
@@ -655,7 +767,6 @@ static void DrawArena(Graphics& g) {
                                        : Color(60, 255, 255, 255);
             Panel(g, x + 3, y + 3, size - 6, size - 6, cellBorder, 255);
 
-            // Light up the cell box itself for the winning word / line tiles
             if (wonTile && winProg > 0.0f) {
                 float pulse = 0.88f + 0.12f * sinf(now * 5.0f);
                 BYTE fillA = static_cast<BYTE>(120 * winProg * pulse);
@@ -699,6 +810,7 @@ static void DrawArena(Graphics& g) {
             }
 
             buttons.push_back({ RectF(x, y, size, size), [r, c] {
+                if (!game->humanTurn() || aiThinking) return;
                 if (!game->click(r, c, typed)) {
                     badR = r;
                     badC = c;
@@ -710,7 +822,6 @@ static void DrawArena(Graphics& g) {
             } });
         }
 
-    // Tile glow alone for Word & Numerical so letters/numbers stay super crisp; laser lines for all other games
     bool drawLaser = showLines && (gameId != Game_WORD && gameId != NUMERICAL);
     if (drawLaser) {
         for (const ActiveLine& al : activeLines) {
@@ -838,7 +949,7 @@ static void Render(Graphics& g) {
 
             float hy = 172.0f;
             for (int i = 0; i < GAME_COUNT; ++i) {
-                bool isGroup = (i < 4);
+                bool isGroup = (i > 7);
                 Text(g, GAME_HINTS[i], 280, hy, 730, 28, 13.5f, isGroup ? t.gold : WHITE, false);
                 hy += 38.0f;
             }
@@ -902,7 +1013,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case WM_LBUTTONDOWN: {
-        if (aiThinking || rollLeft > 0) return 0;
+        if (aiThinking || rollSteps > 0 || now < rollLockUntil) return 0;
         PointF p(GET_X_LPARAM(lp) / sx, GET_Y_LPARAM(lp) / sy);
         for (const Button& b : buttons)
             if (b.area.Contains(p)) {
@@ -944,9 +1055,24 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (screen == MENU && menuFade < 1.0f) {
                 menuFade = std::min(1.0f, menuFade + 0.055f);
             }
-            if (rollLeft > 0 && rollLeft-- % 3 == 0) {
-                gameId = rand() % GAME_COUNT;
-                if (rollLeft < 3) { rollLeft = 0; fatePick = true; }
+            if (rollSteps > 0) {
+                if (--rollWait <= 0) {
+                    int nextId = rand() % GAME_COUNT;
+                    if (nextId == gameId) nextId = (gameId + 1) % GAME_COUNT;
+                    gameId = nextId;
+                    --rollSteps;
+                    if (rollSteps > 0) {
+                        PlaySoftClick();
+                        rollWait = RollStepDelay(rollSteps);
+                    } else {
+                        PlayFx(TICK);
+                        rollLockUntil = now + 0.55f;
+                    }
+                }
+            }
+            else if (rollLockUntil > 0.0f && now >= rollLockUntil) {
+                rollLockUntil = -1.0f;
+                fatePick = true;
             }
             if (aiThinking && aiTask.valid() &&
                 aiTask.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready) {
@@ -994,7 +1120,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
         nullptr, nullptr, instance, nullptr);
     ShowWindow(hwnd, show);
     SetTimer(hwnd, 1, 30, nullptr);
-    SetTimer(hwnd, 2, 500, nullptr);
+    SetTimer(hwnd, 2, 550, nullptr);
 
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0)) {

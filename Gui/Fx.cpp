@@ -42,7 +42,7 @@ void PlayFx(Sound s) {
     PlaySoundW(reinterpret_cast<LPCWSTR>(sounds[s].data()), nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
 }
 
-std::vector<Line> FindLines(const IGame& game, int id) {
+std::vector<Line> FindLines(const IGame& game, int id, char winnerMark) {
     std::vector<Line> lines;
     bool live = id == SUS || id == FIVE;
     if (id == Game_WORD || id == NUMERICAL || (!live && game.winner() < 0)) return lines;
@@ -56,7 +56,7 @@ std::vector<Line> FindLines(const IGame& game, int id) {
                 char first = game.cell(r, c);
                 if (first == ' ' || first == '#') continue;
                 if (id == SUS && first != 'S') continue;
-                if (id == DIAMOND && first != (game.winner() == 0 ? 'X' : 'O')) continue;
+                if (id == DIAMOND && winnerMark != 0 && first != winnerMark) continue;
                 bool ok = true;
                 for (int k = 1; k < len; ++k) {
                     char want = (id == SUS && k == 1) ? 'U' : first;

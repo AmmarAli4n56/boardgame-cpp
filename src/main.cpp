@@ -1,5 +1,4 @@
 #include "BoardGame_Framework.h"
-#include "XO_Game.h"
 #include "SUS_Game.h"
 #include "FourInRow_Game.h"
 #include "FiveByFive_Game.h"
@@ -14,14 +13,6 @@
 #include <iostream>
 #include <limits>
 
-void play_xo() {
-    auto ui = std::make_shared<XOConsoleUI>();
-    auto board = std::make_shared<XOBoard>();
-    auto players = ui->setup_players();
-
-    bgf::GameEngine<char> game(board, players, ui);
-    game.run();
-}
 
 int main() {
     int choice = -1;
@@ -41,7 +32,6 @@ int main() {
                   << " 9. Numerical Tic-Tac-Toe\n"
                   << "10. Infinity Tic-Tac-Toe\n"
                   << "11. Memory Tic-Tac-Toe\n"
-                  << "12. Classic X-O (demo)\n"
                   << " 0. Exit\n"
                   << "Choose a game: ";
 
@@ -87,9 +77,6 @@ int main() {
             break;
         case 11:
             play_memory();
-            break;
-        case 12:
-            play_xo();
             break;
         case 0:
             std::cout << "Goodbye!\n";
