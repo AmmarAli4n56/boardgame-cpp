@@ -1,0 +1,20 @@
+SECTION: S29,S30
+
+ZIP_FILE:CS213_A3_Part2_S29,30_20250412_20250411_20250711_20251134.zip
+
+ID1:           20250411
+NAME1:         Ammar Essam Mohammed Shaker
+
+
+ID2:           20250412
+NAME2:         Ammar Ali Mahmoud Bekhit
+
+ID3:           20250711
+NAME3:         Nour Mohamed Ali Mohamed
+
+ID4:           20251134
+NAME4:         Khaled Abdelhady Ramadan Mohamed
+
+GITHUB: https://github.com/AmmarAli4n56/boardgame-cpp
+VIDEO:https://drive.google.com/file/d/1ZMMheBEWQj3i4KjBY4-81mMMiBgrb2Pw/view?usp=drivesdk
+
